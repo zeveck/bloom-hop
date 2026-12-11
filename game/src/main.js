@@ -7,6 +7,7 @@ import { Audio, setLoopPoints } from './audio.js';
 import { Save } from './save.js';
 import { hintSearch } from './hint.js';
 import { LOOPS } from './loops.js';
+import { Gamepads, drawGlyph, glyphWidth } from './gamepad.js';
 
 setLoopPoints(LOOPS);
 
@@ -190,6 +191,7 @@ function startLevel(opts) {
   G.turtleVis = (G.L.turtles || []).map(t => (R.turtleUp(t, 0) ? 1 : 0));
   G.screen = 'play';
   G.bubble = def.hint ? { text: def.hint, t: now() } : null;
+  if (G.mode === 'main' && G.levelNo === 6) G.bubble.pad = 'Flick beetles away with your tongue: push the right stick!';
   if (G.mode === 'wild') G.bubble = { text: `Wild Pond #${G.pondNo}`, t: now() };
   audio.playArea(areaOf(G.L));
 }
@@ -320,6 +322,8 @@ function fishGift(fi, kind) {
       seenKey: kind,
       text: kind === 'mend' ? 'That fish left you a gift! Press E or tap it to mend this pad.'
         : 'A gold feather! Press E or tap it to leap far.', t: now() + 0.6,
+      pad: kind === 'mend' ? 'That fish left you a gift! Press {bottom} to mend this pad.'
+        : 'A gold feather! Press {bottom} to leap far.',
     };
   }
 }
@@ -839,6 +843,121 @@ function menuKey(k) {
   }
 }
 
+// ---------- controller ----------
+// Reading it, and its button shapes, are in gamepad.js. Prompts follow whatever the player touched last.
+const pad = new Gamepads();
+const padOn = () => lastInput === 'gamepad';
+const padFace = { 0: 'bottom', 1: 'right', 2: 'left', 3: 'top' };
+let padLost = false, cardWas = null;
+
+function pollPad() {
+  // Each card (stuck, dunked, complete) starts on its main button.
+  if (G.overlay !== cardWas) { cardWas = G.overlay; G.padCard = G.overlay === 'complete' ? 2 : 0; }
+  const ev = pad.poll(performance.now());
+  if (ev.lost) onPadLost();
+  if (pad.connected || G.overlay !== 'pause') padLost = false;
+  if (ev.used) {
+    lastInput = 'gamepad';
+    // Browsers only allow sound once they've seen a press they count; not all count a controller's.
+    if (navigator.userActivation?.hasBeenActive) audio.unlock();
+  }
+  if (G.screen === 'loading') return;
+  for (const i of ev.pressed) padPress(i);
+  for (const d of ev.dirs) padDir(d);
+  if (ev.repeat) padDir(ev.repeat, true);
+  if (ev.flick && inPlay() && !fb?.isOpen) { G.spacePrefix = 0; act({ type: 'flick', d: ev.flick }); }
+}
+// Hopping, rather than a menu, a card or the bloom.
+const inPlay = () => G.screen === 'play' && !G.overlay && !G.bloom;
+function onPadLost() {
+  if (!padOn() || G.screen !== 'play' || G.overlay === 'complete' || G.bloom) return;
+  if (G.overlay !== 'pause') togglePause();
+  padLost = true;
+}
+
+function padPress(i) {
+  if (fb?.isOpen) { if (i === 1) fb.toggle(); return; } // "Report a bug": only closing it
+  if (i === 8) return audio.toggleAll();
+  if (G.screen !== 'play') return padMenuPress(i);
+  if (G.overlay === 'pause') {
+    if (i === 9 || i === 1) return togglePause();
+    if (i === 0) return pressFocused();
+    return;
+  }
+  if (G.overlay === 'complete') {
+    if (i === 0) return pressFocused();
+    if (i === 1) return goScreen('levels');
+    return;
+  }
+  if (G.bloom && !G.overlay) { if (padFace[i] || i === 9) finishBloom(); return; }
+  G.spacePrefix = 0;
+  if (i === 9) return togglePause();
+  if (i === 1) return act({ type: 'undo' });
+  if (i === 3) return act({ type: 'hint' });
+  if (i === 5) return act({ type: 'retry' });
+  if (i === 0) {
+    if (G.overlay) return pressFocused();
+    if (G.s.leapArmed) return act({ type: 'leapGo' });
+    if (G.bubble && !G.s.slot) { G.bubble = null; return; }
+    return act({ type: 'power' });
+  }
+  if (i === 2) G.spacePrefix = now(); // tongue: hold or tap it, then a direction
+}
+function padMenuPress(i) {
+  if (G.screen === 'howto') {
+    if (i === 0) return howtoPage(1);
+    if (i === 1) return G.howtoPage > 0 ? howtoPage(-1) : goScreen('title');
+    if (i === 2 && G.howtoPage === 0) return howtoPage(3); // Skip
+    return;
+  }
+  if (i === 0 || (i === 9 && G.screen === 'title')) return pressFocused();
+  if (i === 1 && G.screen !== 'title') return goScreen('title');
+}
+function padDir(d, repeat = false) {
+  if (fb?.isOpen) return;
+  if (G.screen === 'howto') { if (!repeat && (d === 'L' || d === 'R')) howtoPage(d === 'R' ? 1 : -1); return; }
+  if (inPlay()) {
+    if (repeat) return; // one push, one hop
+    const tongue = pad.held[2] || (G.spacePrefix && now() - G.spacePrefix < 1);
+    G.spacePrefix = 0;
+    return act({ type: tongue ? 'flick' : 'hop', d });
+  }
+  moveFocus(d, repeat);
+}
+
+// The buttons a controller moves between: a menu's, or a card's.
+const onCard = () => G.screen === 'play' && G.overlay !== 'pause';
+const focusables = () => G.buttons.filter(b => (onCard() ? b.card : b.menu) && !b.disabled);
+const cardFocus = i => padOn() && G.padCard === i;
+function pressFocused() {
+  const btns = focusables();
+  const b = btns[(onCard() ? G.padCard : G.menuFocus) % btns.length];
+  if (b) { audio.play('click'); b.on(); }
+}
+// To the nearest button that way on the screen; past the top or bottom, round to the other end.
+function moveFocus(d, repeat) {
+  const btns = focusables();
+  if (!btns.length) return;
+  const from = btns[(onCard() ? G.padCard : G.menuFocus) % btns.length];
+  const [dx, dy] = R.DIRS[d];
+  const mid = b => [b.x + b.w / 2, b.y + b.h / 2];
+  const [fx, fy] = mid(from);
+  let best = null, bestScore = Infinity;
+  const look = wrapped => btns.forEach(b => {
+    const [x, y] = mid(b);
+    const along = (x - fx) * dx + (y - fy) * dy, off = Math.abs((x - fx) * dy) + Math.abs((y - fy) * dx);
+    if (b === from || (wrapped ? along > -2 : along < 2)) return;
+    const score = along + off * 2;
+    if (score < bestScore - 0.5) { bestScore = score; best = b; }
+  });
+  look(false);
+  if (!best && dy && !repeat) look(true);
+  if (!best) return;
+  const i = btns.indexOf(best);
+  if (onCard()) G.padCard = i; else G.menuFocus = i;
+  audio.play('click', { gain: 0.6 });
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (G.screen === 'play' && G.overlay !== 'pause' && G.overlay !== 'complete' && !G.bloom) togglePause();
@@ -898,10 +1017,38 @@ function rr(x, y, w, h, r) {
 }
 function text(str, x, y, size, { color = C.ink, align = 'center', weight = 600, base = 'middle', stroke = null, maxW } = {}) {
   ctx.font = `${weight} ${size}px ${FONT}`;
+  if (str.includes('{')) return richText(str, x, y, size, { color, align, stroke });
   ctx.textAlign = align; ctx.textBaseline = base;
   if (stroke) { ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y, maxW); }
   ctx.fillStyle = color;
   ctx.fillText(str, x, y, maxW);
+}
+// Text with controller buttons in it ("Press {bottom}"), in the font already set.
+const richParts = str => str.split(/\{(\w+)\}/).map((s, i) => (i % 2 ? { pos: s } : { s }));
+const richWidth = (str, size) => richParts(str).reduce((w, p) =>
+  w + (p.pos ? glyphWidth(ctx, pad.family, p.pos, size * 0.62, FONT) : ctx.measureText(p.s).width), 0);
+function richText(str, x, y, size, { color, align, stroke }) {
+  if (align === 'center') x -= richWidth(str, size) / 2;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const p of richParts(str)) {
+    if (p.pos) {
+      const w = glyphWidth(ctx, pad.family, p.pos, size * 0.62, FONT);
+      drawGlyph(ctx, pad.family, p.pos, x + w / 2, y - size * 0.04, size * 0.62, FONT);
+      x += w;
+      continue;
+    }
+    if (stroke) { ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.strokeText(p.s, x, y); }
+    ctx.fillStyle = color;
+    ctx.fillText(p.s, x, y);
+    x += ctx.measureText(p.s).width;
+  }
+}
+// A controller button on something it presses; only while a controller is in use.
+function padChip(pos, x, y, r = 11, alpha = 1) {
+  if (!padOn()) return;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  drawGlyph(ctx, pad.family, pos, x, y, r, FONT);
+  ctx.restore();
 }
 function wrap(str, maxW, size, weight = 500) {
   ctx.font = `${weight} ${size}px ${FONT}`;
@@ -909,7 +1056,7 @@ function wrap(str, maxW, size, weight = 500) {
   let line = '';
   for (const w of words) {
     const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+    if ((test.includes('{') ? richWidth(test, size) : ctx.measureText(test).width) > maxW && line) { lines.push(line); line = w; } else line = test;
   }
   if (line) lines.push(line);
   return lines;
@@ -941,7 +1088,7 @@ function drawCover(key) {
   const k = Math.max(VW / im.width, VH / im.height);
   ctx.drawImage(im, (VW - im.width * k) / 2, (VH - im.height * k) / 2, im.width * k, im.height * k);
 }
-function button(b, label, { icon, primary, disabled, focus, small } = {}) {
+function button(b, label, { icon, primary, disabled, focus, small, chip } = {}) {
   const r = Math.min(18, b.h / 2.5);
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
@@ -949,6 +1096,7 @@ function button(b, label, { icon, primary, disabled, focus, small } = {}) {
   ctx.fillStyle = disabled ? 'rgba(255,248,232,0.45)' : primary ? '#ffd56b' : 'rgba(255,248,232,0.9)';
   ctx.fill();
   ctx.restore();
+  if (focus && padOn()) { rr(b.x - 4, b.y - 4, b.w + 8, b.h + 8, r + 4); ctx.strokeStyle = C.ink; ctx.lineWidth = 8; ctx.stroke(); }
   if (focus) { rr(b.x - 3, b.y - 3, b.w + 6, b.h + 6, r + 3); ctx.strokeStyle = C.gold; ctx.lineWidth = 3; ctx.stroke(); }
   rr(b.x, b.y, b.w, b.h, r);
   ctx.strokeStyle = 'rgba(45,58,30,0.55)'; ctx.lineWidth = 2; ctx.stroke();
@@ -958,6 +1106,8 @@ function button(b, label, { icon, primary, disabled, focus, small } = {}) {
     text(label, b.x + b.w / 2, b.y + b.h * 0.8, Math.min(13, b.h * 0.2), { color: col, weight: 600 });
   } else if (icon) drawIcon(icon, b.x + b.w / 2, b.y + b.h / 2, Math.min(b.h * 0.5, 26), col);
   else text(label, b.x + b.w / 2, b.y + b.h / 2 + 1, small ? 16 : Math.min(22, b.h * 0.42), { color: col, maxW: b.w - 12 });
+  if (focus) padChip('bottom', b.x - 2, b.y + b.h / 2);
+  if (chip) padChip(chip, b.x + b.w - 13, b.y + 13, 11, disabled ? 0.4 : 1);
 }
 function addButton(b, on, opts = {}) { G.buttons.push({ ...b, on, ...opts }); }
 
@@ -1490,7 +1640,7 @@ function drawHUD(t) {
     if (b.id === 'power') {
       const usable = R.canMend(L, s) || R.canArmLeap(L, s) || s.leapArmed;
       const teach = s.slot && usable && !save.data.powerUsed && Math.sin(t * 5) > 0;
-      button(b, '', { disabled: !s.slot, primary: s.leapArmed || teach });
+      button(b, '', { disabled: !s.slot, primary: s.leapArmed || teach, chip: s.leapArmed ? 'right' : 'bottom' });
       if (s.slot) drawSprite('pu-' + s.slot, b.x + b.w / 2, b.y + b.h * 0.42, b.h * 0.5, { alpha: usable ? 1 : 0.4 });
       else { ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = C.ink; ctx.setLineDash([4, 4]); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h * 0.42, b.h * 0.2, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
@@ -1498,16 +1648,16 @@ function drawHUD(t) {
       text(lbl, b.x + b.w / 2, b.y + b.h * 0.83, Math.min(13, b.h * 0.2), { color: s.slot ? C.ink : 'rgba(45,58,30,0.45)' });
       addButton(b, () => act({ type: 'power' }), { disabled: !s.slot || !usable });
     } else if (b.id === 'undo') {
-      button(b, 'Undo', { icon: 'undo', disabled: !G.hist.length });
+      button(b, 'Undo', { icon: 'undo', disabled: !G.hist.length, chip: 'right' });
       addButton(b, () => act({ type: 'undo' }), { disabled: !G.hist.length });
     } else if (b.id === 'retry') {
       const pulse = G.retryPulse && t - G.retryPulse < 3;
-      button(b, 'Retry', { icon: 'retry', primary: pulse && Math.sin(t * 6) > 0 });
+      button(b, 'Retry', { icon: 'retry', primary: pulse && Math.sin(t * 6) > 0, chip: 'r1' });
       addButton(b, () => act({ type: 'retry' }));
     } else if (b.id === 'hint') {
       const pending = G.hint === 'pending';
       const pulse = !pending && t - G.lastFly > 45 && s.status === 'play';
-      button(b, pending ? '' : 'Hint', { icon: pending ? null : 'hint', primary: pulse && Math.sin(t * 3) > 0 });
+      button(b, pending ? '' : 'Hint', { icon: pending ? null : 'hint', primary: pulse && Math.sin(t * 3) > 0, chip: 'top' });
       if (pending) {
         ctx.save(); ctx.strokeStyle = C.jade; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.h * 0.22, t * 6, t * 6 + 4.2); ctx.stroke(); ctx.restore();
@@ -1518,7 +1668,7 @@ function drawHUD(t) {
   // Leap armed banner.
   if (s.leapArmed) {
     const B = LAY.board;
-    text('Pick a gold pad to leap to!', B.x + B.size / 2, B.y - 14, 16, { color: C.cream, stroke: '#1f3a2a' });
+    text(padOn() ? 'Pick a gold pad, then {bottom} to leap!' : 'Pick a gold pad to leap to!', B.x + B.size / 2, padOn() ? Math.max(B.y - 14, SAFE.t + 14) : B.y - 14, 16, { color: C.cream, stroke: '#1f3a2a' });
   }
 }
 
@@ -1527,7 +1677,7 @@ function drawBubble(t) {
   if (!b || t < b.t) { if (b) b.rect = null; return; }
   const B = LAY.board;
   const maxW = Math.min(B.size * 0.9, 420);
-  const lines = wrap(b.text, maxW - 76, 17);
+  const lines = wrap(padOn() && b.pad || b.text, maxW - 76, 17);
   const h = lines.length * 22 + 26;
   const frogLow = G.s && G.L && G.s.fy >= G.L.h / 2;
   const x = B.x + (B.size - maxW) / 2, y = frogLow ? B.y + 10 : B.y + B.size - h - 10;
@@ -1583,6 +1733,7 @@ function drawOverlay(t) {
     const c = card(W, H);
     const bh = Math.min(50, (H - 90) / n - 8);
     text('Paused', c.x + W / 2, c.y + Math.min(42, bh + 6), Math.min(30, bh * 0.75), { weight: 700 });
+    if (padLost) text('Controller disconnected', c.x + W / 2, c.y + 64, 14, { weight: 500 });
     const bw = W - 60;
     const items = [
       ['Resume', () => togglePause(), true],
@@ -1604,8 +1755,8 @@ function drawOverlay(t) {
     text(o === 'stuck' ? 'No hops left from here.' : 'The turtle dived. Hop back and try again!', c.x + W / 2, c.y + 80, 16, { weight: 500, maxW: W - 30 });
     const bw = (W - 80) / 2;
     const u = { x: c.x + 30, y: c.y + 120, w: bw, h: 56 }, r = { x: c.x + 50 + bw, y: c.y + 120, w: bw, h: 56 };
-    button(u, 'Undo', { icon: 'undo', primary: true }); addButton(u, () => act({ type: 'undo' }));
-    button(r, 'Retry', { icon: 'retry' }); addButton(r, () => act({ type: 'retry' }));
+    button(u, 'Undo', { icon: 'undo', primary: true, focus: cardFocus(0), chip: 'right' }); addButton(u, () => act({ type: 'undo' }), { card: true });
+    button(r, 'Retry', { icon: 'retry', focus: cardFocus(1), chip: 'r1' }); addButton(r, () => act({ type: 'retry' }), { card: true });
   } else if (o === 'complete') {
     const k = Math.min(1, (t - (G.bloom ? G.bloom.t0 + G.bloom.dur : t)) * 3 + 0.01);
     ctx.save();
@@ -1631,8 +1782,8 @@ function drawOverlay(t) {
     ];
     items.forEach(([label, on, primary], i) => {
       const b = { x: c.x + 25 + i * (bw + 15), y: c.y + 212, w: bw, h: 58 };
-      button(b, label, { primary, small: true });
-      addButton(b, on);
+      button(b, label, { primary, small: true, focus: cardFocus(i) });
+      addButton(b, on, { card: true });
     });
     ctx.restore();
   }
@@ -1699,7 +1850,8 @@ function drawTitle(t) {
   ], menuTop, bw, bh);
   button(LAY.mute, '', { icon: audio.allMuted ? 'muted' : 'sound' });
   addButton(LAY.mute, () => audio.toggleAll());
-  if (!audio.ctx) text(TOUCH ? 'Tap anywhere for sound' : 'Tap or press any key for sound', VW / 2, VH - SAFE.b - 18, 14, { color: '#fff4dc', stroke: '#2e5a33', weight: 500 });
+  const ask = !TOUCH && !pad.seen && VW >= 700 ? ' · Controller: press any button' : '';
+  if (!audio.ctx) text(TOUCH ? 'Tap anywhere for sound' : 'Tap or press any key for sound' + ask, VW / 2, VH - SAFE.b - 18, 14, { color: '#fff4dc', stroke: '#2e5a33', weight: 500 });
 }
 function drawLevels(t) {
   drawDecorRing(t, 'bg-morning');
@@ -1719,7 +1871,9 @@ function drawLevels(t) {
     const b = { x: cx - size / 2, y: cy - size / 2, w: size, h: size };
     const focus = open && (G.menuFocus % countOpen()) === focusIdx;
     if (open) focusIdx++;
-    if (focus) { ctx.save(); ctx.strokeStyle = C.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, size * 0.55, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    if (focus) { ctx.save(); ctx.strokeStyle = C.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, size * 0.55, 0, Math.PI * 2);
+      if (padOn()) { ctx.save(); ctx.strokeStyle = C.ink; ctx.lineWidth = 8; ctx.stroke(); ctx.restore(); }
+      ctx.stroke(); ctx.restore(); }
     drawSprite(open ? 'pad-3' : 'pad-1', cx, cy, size, { alpha: open ? 1 : 0.6, rot: i * 0.9 });
     const L = LEVELS[i];
     if (gold) drawSprite('lotus-gold', cx + size * 0.28, cy - size * 0.28, size * 0.42);
@@ -1728,10 +1882,11 @@ function drawLevels(t) {
     if (open) text(String(n), cx, cy, size * 0.36, { color: C.cream, stroke: '#1f3a24', weight: 700 });
     else drawIcon('lock', cx, cy, size * 0.3, 'rgba(31,58,36,0.75)');
     if (L) text(areaNames[L.area] || '', cx, cy + size * 0.5, Math.max(11, size * 0.12), { color: C.cream, stroke: '#1f3a24', weight: 500 });
+    if (focus) padChip('bottom', cx - size * 0.39, cy + size * 0.39);
     addButton(b, () => { if (open) startLevelChecked(n); }, { menu: true, disabled: !open });
   }
   const back = { x: SAFE.l + 12, y: SAFE.t + 20, w: 48, h: 48 };
-  button(back, '', { icon: 'back' }); addButton(back, () => goScreen('title'));
+  button(back, '', { icon: 'back' }); padChip('right', back.x + back.w, back.y + back.h); addButton(back, () => goScreen('title'));
   text(`Gold flowers: ${save.goldCount()} / 12`, VW / 2, VH - SAFE.b - 26, 17, { color: C.cream, stroke: '#1f3a24', weight: 600 });
 }
 function countOpen() { let n = 0; for (let i = 1; i <= 12; i++) if (save.isUnlocked(i)) n++; return Math.max(1, n); }
@@ -1743,6 +1898,12 @@ const HOWTO = [
   { title: 'Pond friends', lines: ['Beetles block pads: flick them away with your tongue (Shift + arrow, or tap the beetle).', 'Turtles are stepping stones that dive. The ring shows how many moves they will hold you.', 'Land next to a ripple and a fish brings a gift.'],
     touch: ['Beetles block pads: tap one to flick it away with your tongue.', 'Turtles are stepping stones that dive. The ring shows how many moves they will hold you.', 'Land next to a ripple and a fish brings a gift.'] },
 ];
+// The same cards for a controller.
+const HOWTO_PAD = [
+  ['Hop with the d-pad or the left stick: you land on the first pad in line, up to 3 cells away.', 'Eat the fly on every pad to win.', '{right} undo · {r1} retry · {top} hint', '{options} pause · {create} mute'],
+  ['The dots show how many more hops a pad can take.', 'Each time you hop off, it loses a dot. At zero it sinks.', 'Sunk pads can be hopped over. Undo {right} is free!'],
+  ['Beetles block pads: flick them away with your tongue (right stick, or {left} and a direction).', 'Turtles are stepping stones that dive. The ring shows how many moves they will hold you.', 'Land next to a ripple and a fish brings a gift. {bottom} uses it.'],
+];
 function drawHowto(t) {
   drawDecorRing(t, 'bg-morning');
   const p = HOWTO[Math.min(2, G.howtoPage)];
@@ -1750,7 +1911,7 @@ function drawHowto(t) {
   const c = card(W, H);
   text(p.title, c.x + W / 2, c.y + 40, 30, { weight: 700 });
   // Illustration.
-  const iy = c.y + 66, ih = Math.min(H * 0.26, 130), cx = c.x + W / 2;
+  const iy = c.y + 66, ih = padOn() && H < 400 ? 40 : Math.min(H * 0.26, 130), cx = c.x + W / 2;
   const u = Math.min(ih / 2.2, W / 5.5);
   rr(c.x + 20, iy, W - 40, ih, 16); ctx.fillStyle = '#4c9a9c'; ctx.fill();
   const icy = iy + ih / 2;
@@ -1778,7 +1939,8 @@ function drawHowto(t) {
     drawSprite('pu-mend', cx + u * 2.1, icy - u * 0.6, u * 0.4);
   }
   let y = iy + ih + 26;
-  const lines = TOUCH ? (p.touch || p.lines) : G.howtoPage === 0 && showReport() ? [...p.lines, 'Found a bug? Ctrl+Shift+F: report a bug.'] : p.lines;
+  const padLines = HOWTO_PAD[Math.min(2, G.howtoPage)];
+  const lines = padOn() ? (pad.standard || G.howtoPage ? padLines : [...padLines, 'Controllers work best in Chrome or Edge.']) : TOUCH ? (p.touch || p.lines) : G.howtoPage === 0 && showReport() ? [...p.lines, 'Found a bug? Ctrl+Shift+F: report a bug.'] : p.lines;
   const fs = H < 470 ? 15 : 17;
   for (const ln of lines) {
     const ls = wrap(ln, W - 50, fs);
@@ -1792,9 +1954,9 @@ function drawHowto(t) {
   }
   const bw = (W - 70) / 2;
   const b1 = { x: c.x + 25, y: c.y + H - 70, w: bw, h: 50 }, b2 = { x: c.x + 45 + bw, y: c.y + H - 70, w: bw, h: 50 };
-  button(b1, G.howtoPage === 0 ? 'Skip' : 'Back', { small: true });
+  button(b1, G.howtoPage === 0 ? 'Skip' : 'Back', { small: true, chip: G.howtoPage === 0 ? 'left' : 'right' });
   addButton(b1, () => (G.howtoPage === 0 ? howtoPage(3) : howtoPage(-1)));
-  button(b2, G.howtoPage === 2 ? (G.howtoThen ? "Let's hop!" : 'Done') : 'Next', { primary: true, small: true });
+  button(b2, G.howtoPage === 2 ? (G.howtoThen ? "Let's hop!" : 'Done') : 'Next', { primary: true, small: true, chip: 'bottom' });
   addButton(b2, () => howtoPage(1));
 }
 function drawVictory(t) {
@@ -1826,6 +1988,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 function draw() {
+  pollPad();
   update();
   syncTitleLinks();
   const t = G.time;
@@ -1863,6 +2026,7 @@ window.__game = {
     hintsUsed: G.hintsUsed, goldPossible: !G.hintUsed, powerup: G.s ? G.s.slot : null,
     leapArmed: G.s ? G.s.leapArmed : false, toast: G.toast ? G.toast.text : null, bubble: G.bubble ? G.bubble.text : null,
     moves: G.moves,
+    input: ['touch', 'gamepad'].includes(lastInput) ? lastInput : 'keyboard', controller: pad.id,
   }),
   levels: () => LEVELS.length,
   goToLevel: n => {
@@ -1884,8 +2048,8 @@ window.__game = {
 
 // ---------- details sent with a bug report ----------
 let lastInput = 'none';
-addEventListener('keydown', e => { if (!forReport(e)) lastInput = 'keyboard'; }, true);
-addEventListener('pointerdown', e => { if (!forReport(e)) lastInput = e.pointerType || 'pointer'; }, true);
+addEventListener('keydown', e => { if (!forReport(e)) { lastInput = 'keyboard'; padLost = false; } }, true);
+addEventListener('pointerdown', e => { if (!forReport(e)) { lastInput = e.pointerType || 'pointer'; padLost = false; } }, true);
 const flat = v => String(v).replace(/\s+/g, ' ');
 if (fb) fb.getContext = () => {
   const st = window.__game.state();

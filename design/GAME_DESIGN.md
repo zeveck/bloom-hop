@@ -211,6 +211,32 @@ disabled**; the level's "must hold" checks pass (see Structure).
 | Menus | Arrows + Enter / Space | Click |
 | Report a bug | Ctrl+Shift+F (F is free: no game key uses it), or "Report a bug" in the pause menu or on the title menu | Report a bug button |
 
+**Controller** (a PS5 DualSense by USB or Bluetooth, Xbox and others too)
+
+| Action | Controller (PlayStation / Xbox) |
+|---|---|
+| Hop | D-pad or left stick: one push, one hop (held doesn't repeat) |
+| Tongue flick | Right stick; or hold or tap □ / X, then a direction (within 1 s of a tap) |
+| Use power-up | ✕ / A |
+| Leap (armed) | A direction picks the target (again for the next one), ✕ / A jumps, ○ / B cancels |
+| Undo | ○ / B |
+| Hint | △ / Y |
+| Retry (undoable) | R1 / RB |
+| Pause and resume | Options / Menu (○ / B resumes too) |
+| Mute | Create / View, on every screen |
+| Skip the bloom | Any face button or Options |
+| Menus and cards | D-pad or left stick moves to the nearest button that way, ✕ / A presses it, ○ / B goes back |
+| How to Play | Left and right page, ✕ / A next, ○ / B back, □ / X skips (first card) |
+| Report a bug | From the menus with ✕ / A; ○ / B closes the form |
+
+The button names show only while a controller is what was touched last; a key,
+click or tap brings everything back as it was. Unplugging it mid-level pauses,
+with "Controller disconnected" on the pause card. The press that first shows
+the browser a controller does nothing else, so "press any button" on the title
+can't start a level by accident. Sound: not every browser counts a
+controller's button as permission to play sound, so it starts from one only
+when the browser says it may.
+
 **Phone (touch)**
 
 | Action | Touch |
@@ -582,6 +608,7 @@ game/
     wild.js         the 150 baked Wild Ponds
     render.js       drawing the pond, pads, pips, frog, effects
     input.js        keyboard, pointer, swipe → actions
+    gamepad.js      (built) controllers: reading one, button names and shapes
     audio.js        Web Audio: music loops (loopStart/loopEnd), sfx, mute
     ui.js           screens, buttons, cards, toasts
     save.js         localStorage

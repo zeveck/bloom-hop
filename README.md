@@ -50,6 +50,12 @@ then come back mirrored and spun around, so the pond never runs dry.
 - **Undo:** Z, as many times as you like. **Retry:** R (and Undo takes it
   back). **Hint:** H.
 - **Pause:** Esc or P. **Mute:** M.
+- **With a controller:** plug in a PS5 controller (USB or Bluetooth) and press
+  any button; it works best in Chrome or Edge. Xbox and Switch controllers
+  work too, with their own button names. Hop with the d-pad or left stick,
+  flick your tongue with the right stick (or □ and a direction), and use
+  gifts with ✕. ○ undoes, △ gives a hint, R1 retries, Options pauses and
+  Create mutes.
 - Found a bug? Pause and pick "Report a bug", or press Ctrl+Shift+F (you'll
   need a GitHub account).
 - On a phone, the buttons sit below the pond, or beside it when you hold the

@@ -8,10 +8,13 @@
 
 /gamegen --bugcheck (run for the owner on 2026-11-14, as the first try of --bugcheck)
 
+--gamepad ("Do --gamepad everywhere"; 2026-12-11)
+
 ## Settings
 
 - Platform: both (desktop + phone) · Target: web · Scope: medium · Budget: $20 · Rounds: 2
 - Feedback: on
+- Gamepad: yes
 - Credit: Rich Conlan
 - Game folder: /workspaces/dc-test (it was essentially empty)
 - Available: OpenAI (imagegen2, anim8gen) ok, Gemini (nanogen) ok, ElevenLabs (audiogen) ok (restricted key; the person confirmed a paid plan, so no ElevenLabs credit is needed), node, Python + Pillow (installed this run), playwright-cli
@@ -29,6 +32,7 @@
 - [x] Change (2026-11-13): "Report a bug" (feedback on) in the pause menu and on the title menu, Ctrl+Shift+F shortcut, issue form; play-tested at desktop, small window and phone (both ways), all 12 solutions replayed
   - Follow-up (2026-11-13): updated the form to gh-feedback 2026.11.13-4, which fixes the phone layout itself, so the phone fix in main.js is gone and the severity choice is back (the form fits without hiding it); re-tested at 1280x720, 800x600 and phone (both ways), all 12 solutions replayed, no reports opened by accident
   - Follow-up (2026-11-14): Report a bug: updated to the fixed form (gh-feedback 2026.11.14)
+- [x] Change (2026-12-11): controller support (`--gamepad`): the whole game by controller, PlayStation names first; all 12 levels and Wild Ponds play-tested with a pretend controller, keyboard solutions still win; published
 
 ## Notes
 
