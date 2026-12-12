@@ -18,7 +18,7 @@
 - Feedback: on
 - Gamepad: yes
 - Credit: Rich Conlan
-- Game folder: /workspaces/dc-test (it was essentially empty)
+- Game folder: dc-test (it was essentially empty)
 - Available: OpenAI (imagegen2, anim8gen) ok, Gemini (nanogen) ok, ElevenLabs (audiogen) ok (restricted key; the person confirmed a paid plan, so no ElevenLabs credit is needed), node, Python + Pillow (installed this run), playwright-cli
 
 ## Phases
