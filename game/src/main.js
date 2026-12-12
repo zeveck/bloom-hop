@@ -1668,7 +1668,7 @@ function drawHUD(t) {
   // Leap armed banner.
   if (s.leapArmed) {
     const B = LAY.board;
-    text(padOn() ? 'Pick a gold pad, then {bottom} to leap!' : 'Pick a gold pad to leap to!', B.x + B.size / 2, padOn() ? Math.max(B.y - 14, SAFE.t + 14) : B.y - 14, 16, { color: C.cream, stroke: '#1f3a2a' });
+    text(padOn() ? 'Pick a gold pad, then {bottom} to leap!' : 'Pick a gold pad to leap to!', B.x + B.size / 2, Math.max(B.y - 14, SAFE.t + 14), 16, { color: C.cream, stroke: '#1f3a2a' });
   }
 }
 
