@@ -1891,7 +1891,8 @@ function drawLevels(t) {
 }
 function countOpen() { let n = 0; for (let i = 1; i <= 12; i++) if (save.isUnlocked(i)) n++; return Math.max(1, n); }
 
-const TOUCH = matchMedia('(pointer: coarse)').matches;
+// Windows is a computer, whatever its browser says about touch (Chrome there can claim a touchscreen that isn't there, and no mouse)
+const TOUCH = !/Windows NT/.test(navigator.userAgent) && matchMedia('(pointer: coarse)').matches;
 const HOWTO = [
   { title: 'Hop and eat', touch: ['Tap a glowing pad to hop there (swipes work too).', 'You land on the first pad in line, up to 3 cells away.', 'Eat the fly on every pad to win.'], lines: ['Hop with the arrows, or tap a glowing pad (swipes work too).', 'You land on the first pad in line, up to 3 cells away.', 'Eat the fly on every pad to win.'] },
   { title: 'Pads sink!', lines: ['The dots show how many more hops a pad can take.', 'Each time you hop off, it loses a dot. At zero it sinks.', 'Sunk pads can be hopped over. Undo is free!'] },
