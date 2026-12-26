@@ -19,15 +19,26 @@ function stickDir(x, y, was) {
 
 export class Gamepads {
   constructor() {
-    this.id = ''; this.family = 'xbox'; this.standard = true;
+    this.id = ''; this.family = 'xbox'; this.standard = true; this.index = null;
     this.connected = false; this.seen = false;
     this.held = []; this.stick = null; this.right = null; this.nextRepeat = 0;
   }
+  // The controller in use: the one with a button down or a stick pushed (kept
+  // until another is used), else the first. A browser can list one controller
+  // twice, with only one of the two ever changing, so "the first" alone may be
+  // a copy that never moves.
   first() {
     let pads = [];
     try { pads = navigator.getGamepads?.() || []; } catch { /* not allowed here */ }
-    for (const p of pads) if (p && p.connected) return p;
-    return null;
+    const live = [...pads].filter(p => p && p.connected);
+    if (!live.length) return null;
+    // A stick counts when it moves, not where it rests (one can rest off-centre).
+    const last = this.lastAxes || (this.lastAxes = {});
+    const busy = live.find(p => p.buttons.some(b => b.pressed) ||
+      p.axes.some((a, i) => Math.abs(a - (last[p.index]?.[i] ?? a)) > 0.5));
+    for (const p of live) last[p.index] = [...p.axes];
+    if (busy) this.index = busy.index;
+    return live.find(p => p.index === this.index) || live[0];
   }
   setId(id) {
     this.id = id;
