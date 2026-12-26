@@ -849,6 +849,8 @@ const pad = new Gamepads();
 const padOn = () => lastInput === 'gamepad';
 const padFace = { 0: 'bottom', 1: 'right', 2: 'left', 3: 'top' };
 let padLost = false, cardWas = null;
+let createSince = null;          // when Create went down (0: it opened the report)
+const CREATE_HOLD = 1000;
 
 function pollPad() {
   // Each card (stuck, dunked, complete) starts on its main button.
@@ -863,6 +865,17 @@ function pollPad() {
   }
   if (G.screen === 'loading') return;
   for (const i of ev.pressed) padPress(i);
+  // Holding Create for a second opens "Report a bug" from anywhere; a tap mutes.
+  if (createSince !== null) {
+    if (!pad.held[8]) {
+      if (createSince > 0 && !fb?.isOpen) audio.toggleAll();
+      createSince = null;
+    } else if (createSince > 0 && performance.now() - createSince >= CREATE_HOLD && fb?.getAttribute('repo') && !fb.isOpen) {
+      createSince = 0;   // held long enough: no mute when it's let go
+      window.reportShortcut?.();
+      openReport();
+    }
+  }
   for (const d of ev.dirs) padDir(d);
   if (ev.repeat) padDir(ev.repeat, true);
   if (ev.flick && inPlay() && !fb?.isOpen) { G.spacePrefix = 0; act({ type: 'flick', d: ev.flick }); }
@@ -877,7 +890,8 @@ function onPadLost() {
 
 function padPress(i) {
   if (fb?.isOpen) { if (i === 1) fb.toggle(); return; } // "Report a bug": only closing it
-  if (i === 8) return audio.toggleAll();
+  // Create: a tap mutes (when it's let go), a hold opens "Report a bug" (pollPad).
+  if (i === 8) { createSince = performance.now(); return; }
   if (G.screen !== 'play') return padMenuPress(i);
   if (G.overlay === 'pause') {
     if (i === 9 || i === 1) return togglePause();
@@ -1901,7 +1915,7 @@ const HOWTO = [
 ];
 // The same cards for a controller.
 const HOWTO_PAD = [
-  ['Hop with the d-pad or the left stick: you land on the first pad in line, up to 3 cells away.', 'Eat the fly on every pad to win.', '{right} undo · {r1} retry · {top} hint', '{options} pause · {create} mute'],
+  ['Hop with the d-pad or the left stick: you land on the first pad in line, up to 3 cells away.', 'Eat the fly on every pad to win.', '{right} undo · {r1} retry · {top} hint', '{options} pause · {create} mute · hold {create}: report a bug'],
   ['The dots show how many more hops a pad can take.', 'Each time you hop off, it loses a dot. At zero it sinks.', 'Sunk pads can be hopped over. Undo {right} is free!'],
   ['Beetles block pads: flick them away with your tongue (right stick, or {left} and a direction).', 'Turtles are stepping stones that dive. The ring shows how many moves they will hold you.', 'Land next to a ripple and a fish brings a gift. {bottom} uses it.'],
 ];
