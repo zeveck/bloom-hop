@@ -61,3 +61,4 @@ Worth fixing, most important first:
 10. The GitHub footer is drawn over a reed (check it's on a screen every player sees). Tiny.
 
 Below the bar: a hint finishing while paused (needs H then Esc within the hint's time); level-select arrow keys don't follow the winding grid (every level still reachable); a long bare loading screen on slow mobile data; the report form's buttons in a different font and its "Send Feedback" heading (in gh-feedback: zeveck/gh-feedback#6). The frame-by-frame flash check couldn't run: this game predates the frame log.
+- [x] Change (2026-12-26): "Report a bug" files reports itself through the shared report server (gamegen-feedback, signed in as the SynapticNoise Bug Reports app), with the screenshot, Speak (Chrome, Edge, Safari) and the controller in the form; gh-feedback 2026.12.26-2. Smoke-tested: the form opens in server mode and sends repo, labels, details and screenshot.
