@@ -539,7 +539,7 @@ is about 44 CSS px on a phone at 8x8), after trimming (see Sprite sizing).
 | frog-ref | Anchor at 80% on a fresh 1024 canvas | code (Pillow) | 1024 PNG | (reference only) | yes | | must |
 | frog | Static frog = anim8gen aligned sit frame | anim8gen (frame 0 = reference) | trimmed → 256 PNG | 0.62 cell (sit subject) | yes | rotates to facing | must |
 | frog-hop | Frames: sit + full stretch from directly above, legs out behind | anim8gen (1 new frame) | 256 PNG frames | same scale as frog | yes | 2 frames; arc, squash, shadow in code | must |
-| frog-celebrate | Frames: sit + front feet raised wide, body lifted, eyes open + same pose with happy closed ^^ eyes and a cream chin crescent | anim8gen (2 new frames) | 256 PNG frames | same scale (×1.2 in bloom) | yes | 3 frames 8 fps; bounce, spin, petals in code | must |
+| frog-celebrate | Frames: sit + front feet raised wide, body lifted, eyes open + same pose with happy closed ^^ eyes (the only difference: the frog is seen from above, so no cream across the head) | anim8gen (2 new frames) | 256 PNG frames | same scale (×1.2 in bloom) | yes | 3 frames 8 fps; bounce, spin, petals in code | must |
 | frog-idle | Frames: sit + eyes closed (blink) | anim8gen (1 new frame) | 256 PNG frames | same scale | yes | 2 frames; breathing bob in code | should |
 | pad-3 | Lush round lily pad, one notch, cool deep jade body #3f8a5a, lighter rim | imagegen2 (high, anchor ref) | trimmed → 256 PNG | 0.9 cell | yes | bob in code | must |
 | pad-2 | Slightly worn pad (edit of pad-3, same outline) | imagegen2 edit (high) | 256 PNG | 0.9 cell | yes | | must |

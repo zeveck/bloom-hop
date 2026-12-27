@@ -12,6 +12,8 @@
 
 #1: "Pick a gold pad to leap to!" is cut off at the top (https://github.com/zeveck/bloom-hop/issues/1), with `--fix #1 --publish --no-confirm` (2026-12-12)
 
+#2: "during the victory thing where the frog is all happy just kind of a little bit…" (https://github.com/zeveck/bloom-hop/issues/2): a false smile on the back of the happy frog's head (2026-12-27)
+
 ## Settings
 
 - Platform: both (desktop + phone) · Target: web · Scope: medium · Budget: $20 · Rounds: 2
@@ -65,3 +67,4 @@ Below the bar: a hint finishing while paused (needs H then Esc within the hint's
 - [x] Fix (2026-12-26): the controller in use is the one with a button down or a stick moved, not just the first listed: Chrome on one of the owner's Windows computers lists a wired DualSense twice, the first a copy that never changes, so the game saw no presses (the arcade, which follows the pressed one, worked). Checked with a dead copy in slot 0 and the real one in slot 1: the old code stays on the title, the new one plays.
 - [x] Change (2026-12-26): holding Create (Share, View) for a second opens "Report a bug" from anywhere; a tap still mutes, now when it's let go. How to Play says so. Checked with a pretend controller: a tap mutes, a hold opens the report and leaves the sound alone.
 - [x] Change (2026-12-27): "Report a bug" runs on gamegen's own report.js (it works even if the game fails to load), with gh-feedback 2026.12.27: a title left empty comes from what was said or typed. Checked with feedback-check.cjs (a stand-in server, a controller listed twice) and by hand: a tap of Create mutes, a hold reports without muting.
+- [x] Fix #2 (2026-12-27): the happy frog had a cream band across the back of its neck that no other frame has, so it flashed in and out like a small smile. `frog-celebrate-2.png` is now `frog-celebrate-1.png` with only the happy eyes changed (taken from the old picture, moved down 2 pixels); no new art. The README's gif and its bloom screenshot are remade to match. Checked animated and enlarged after level 3 and on the last screen, in a browser; art only, so no replays.
