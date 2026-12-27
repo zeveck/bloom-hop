@@ -227,7 +227,7 @@ disabled**; the level's "must hold" checks pass (see Structure).
 | Skip the bloom | Any face button or Options |
 | Menus and cards | D-pad or left stick moves to the nearest button that way, ✕ / A presses it, ○ / B goes back |
 | How to Play | Left and right page, ✕ / A next, ○ / B back, □ / X skips (first card) |
-| Report a bug | From the menus with ✕ / A; ○ / B closes the form |
+| Report a bug | From the menus with ✕ / A, or hold Create / View for a second from anywhere (a tap mutes, as it's let go); ○ / B closes the form |
 
 The button names show only while a controller is what was touched last; a key,
 click or tap brings everything back as it was. Unplugging it mid-level pauses,

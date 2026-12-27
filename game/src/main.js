@@ -15,37 +15,22 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
 // ---------- "Report a bug" (gh-feedback, vendor/gh-feedback.js) ----------
-// The form opens from the pause menu, the title menu, or Ctrl+Shift+F (index.html).
-// It only shows once the game is published (repo set on the element).
-const fb = document.getElementById('report');
-const FEEDBACK_KEY = 'bloomhop-feedback';
-const FEEDBACK = 'on';
-{
-  const q = new URLSearchParams(location.search);
-  if (q.has('feedback')) {
-    try {
-      if (q.get('feedback') === 'off') localStorage.removeItem(FEEDBACK_KEY);
-      else localStorage.setItem(FEEDBACK_KEY, '1');
-    } catch {}
-  }
-}
-const showReport = () => !!fb?.getAttribute('repo') &&
-  (FEEDBACK === 'on' || (() => { try { return localStorage.getItem(FEEDBACK_KEY) === '1'; } catch { return false; } })());
+// The form opens from the pause menu, the title menu, Ctrl+Shift+F, or holding
+// Create. The plumbing (all of that but the menus) is vendor/report.js.
+const report = window.gameReport;
+report?.setup({
+  game: 'Bloom Hop', key: 'bloomhop', visibility: 'on',
+  state: reportState,
+  // Pause the usual way, so the report shows the level.
+  pause: () => { if (G.screen === 'play' && G.overlay !== 'pause') togglePause(); },
+  grab: () => new Promise(r => canvas.toBlob(r, 'image/png')),
+  releaseAll: () => { keysDown.clear(); ptr = null; },
+});
+const showReport = () => !!report?.shown();
+const openReport = () => report?.open();
 // While the form is open the player is typing: the game ignores every key, tap and swipe.
-const reportOpen = () => !!fb && document.activeElement === fb;
-const forReport = e => !!fb && (reportOpen() || !!e.composedPath?.().includes(fb));
-const openReport = () => { if (fb && typeof fb.open === 'function') fb.open(); };
-// The picture sent with a report: the game as it was when it paused, not the pause menu.
-let pauseShot = null;
-const snapshot = () => { pauseShot = new Promise(r => canvas.toBlob(r, 'image/png')); };
-const errors = [];
-const keepError = m => { errors.push(String(m).replace(/\s+/g, ' ').slice(0, 200)); errors.splice(0, errors.length - 5); };
-addEventListener('error', e => keepError(e.message));
-addEventListener('unhandledrejection', e => keepError(e.reason?.message ?? e.reason));
-if (fb) {
-  fb.getScreenshot = () => pauseShot ?? new Promise(r => canvas.toBlob(r, 'image/png'));
-  if (window.desktop) fb.openLink = url => { window.open(url, '_blank'); return true; };
-}
+const reportOpen = () => !!report?.isOpen();
+const forReport = e => reportOpen() || !!e.composedPath?.().some(n => n.id === 'report');
 const save = new Save();
 const audio = new Audio(save);
 const FONT = 'Fredoka, system-ui, sans-serif';
@@ -783,7 +768,7 @@ function onTap(x, y) {
 // ---------- menus ----------
 function goScreen(s) {
   cancelHint();
-  pauseShot = null;
+  report?.resumed();
   G.screen = s; G.overlay = null; G.bloom = null; G.menuFocus = 0;
   if (s === 'title' || s === 'levels' || s === 'howto') audio.playArea('morning');
   if (s === 'victory') { audio.playArea('moon'); G.victoryT = now(); }
@@ -804,11 +789,9 @@ function nextLevel() {
 }
 function togglePause() {
   if (G.screen !== 'play') return;
-  if (G.overlay === 'pause') { G.overlay = G.prevOverlay || null; G.prevOverlay = null; pauseShot = null; audio.resume(); audio.setPaused(false); }
-  else if (G.overlay !== 'complete') { snapshot(); G.prevOverlay = G.overlay; G.overlay = 'pause'; G.menuFocus = 0; audio.setPaused(true); }
+  if (G.overlay === 'pause') { G.overlay = G.prevOverlay || null; G.prevOverlay = null; report?.resumed(); audio.resume(); audio.setPaused(false); }
+  else if (G.overlay !== 'complete') { report?.snapshot(); G.prevOverlay = G.overlay; G.overlay = 'pause'; G.menuFocus = 0; audio.setPaused(true); }
 }
-// Ctrl+Shift+F (index.html) calls this first: pause the usual way, so the report shows the level.
-window.reportShortcut = () => { if (G.screen === 'play' && G.overlay !== 'pause') togglePause(); };
 function howtoPage(delta) {
   G.howtoPage += delta;
   if (G.howtoPage < 0) G.howtoPage = 0;
@@ -849,8 +832,7 @@ const pad = new Gamepads();
 const padOn = () => lastInput === 'gamepad';
 const padFace = { 0: 'bottom', 1: 'right', 2: 'left', 3: 'top' };
 let padLost = false, cardWas = null;
-let createSince = null;          // when Create went down (0: it opened the report)
-const CREATE_HOLD = 1000;
+let createDown = false;          // Create went down, and hasn't opened the report
 
 function pollPad() {
   // Each card (stuck, dunked, complete) starts on its main button.
@@ -865,20 +847,12 @@ function pollPad() {
   }
   if (G.screen === 'loading') return;
   for (const i of ev.pressed) padPress(i);
-  // Holding Create for a second opens "Report a bug" from anywhere; a tap mutes.
-  if (createSince !== null) {
-    if (!pad.held[8]) {
-      if (createSince > 0 && !fb?.isOpen) audio.toggleAll();
-      createSince = null;
-    } else if (createSince > 0 && performance.now() - createSince >= CREATE_HOLD && fb?.getAttribute('repo') && !fb.isOpen) {
-      createSince = 0;   // held long enough: no mute when it's let go
-      window.reportShortcut?.();
-      openReport();
-    }
-  }
+  // A tap of Create mutes, as it's let go; held for a second, it opens "Report a bug" (vendor/report.js).
+  if (reportOpen()) createDown = false;
+  else if (createDown && !pad.held[8]) { createDown = false; audio.toggleAll(); }
   for (const d of ev.dirs) padDir(d);
   if (ev.repeat) padDir(ev.repeat, true);
-  if (ev.flick && inPlay() && !fb?.isOpen) { G.spacePrefix = 0; act({ type: 'flick', d: ev.flick }); }
+  if (ev.flick && inPlay() && !reportOpen()) { G.spacePrefix = 0; act({ type: 'flick', d: ev.flick }); }
 }
 // Hopping, rather than a menu, a card or the bloom.
 const inPlay = () => G.screen === 'play' && !G.overlay && !G.bloom;
@@ -889,9 +863,8 @@ function onPadLost() {
 }
 
 function padPress(i) {
-  if (fb?.isOpen) { if (i === 1) fb.toggle(); return; } // "Report a bug": only closing it
-  // Create: a tap mutes (when it's let go), a hold opens "Report a bug" (pollPad).
-  if (i === 8) { createSince = performance.now(); return; }
+  if (reportOpen()) return; // the form reads the controller itself
+  if (i === 8) { createDown = true; return; } // see pollPad
   if (G.screen !== 'play') return padMenuPress(i);
   if (G.overlay === 'pause') {
     if (i === 9 || i === 1) return togglePause();
@@ -928,7 +901,7 @@ function padMenuPress(i) {
   if (i === 1 && G.screen !== 'title') return goScreen('title');
 }
 function padDir(d, repeat = false) {
-  if (fb?.isOpen) return;
+  if (reportOpen()) return;
   if (G.screen === 'howto') { if (!repeat && (d === 'L' || d === 'R')) howtoPage(d === 'R' ? 1 : -1); return; }
   if (inPlay()) {
     if (repeat) return; // one push, one hop
@@ -2065,23 +2038,13 @@ window.__game = {
 let lastInput = 'none';
 addEventListener('keydown', e => { if (!forReport(e)) { lastInput = 'keyboard'; padLost = false; } }, true);
 addEventListener('pointerdown', e => { if (!forReport(e)) { lastInput = e.pointerType || 'pointer'; padLost = false; } }, true);
-const flat = v => String(v).replace(/\s+/g, ' ');
-if (fb) fb.getContext = () => {
+function reportState() {
   const st = window.__game.state();
   const where = st.screen !== 'play' ? st.screen
     : st.mode === 'wild' ? `wild pond ${st.pond}` : st.mode === 'fixture' ? 'test pond' : `level ${st.level}`;
-  return {
-    game: 'Bloom Hop',
-    address: location.origin + location.pathname,
-    updated: document.lastModified,
-    build: window.desktop ? `desktop app (${window.desktop.platform})` : 'web',
-    browser: navigator.userAgent,
-    screen: `${innerWidth}x${innerHeight} @${devicePixelRatio}x`,
-    input: lastInput,
-    state: flat(`${where}; ${st.overlay || 'playing'}; frog ${st.frog ? st.frog.x + ',' + st.frog.y : '-'}; flies left ${st.fliesLeft ?? '-'}; move ${st.turn}; power-up ${st.powerup || 'none'}; undos ${st.undos}; hints ${st.hintsUsed}`),
-    errors: errors.join(' | ') || 'none',
-  };
-};
+  return { at: where, overlay: st.overlay || 'playing', frog: st.frog, fliesLeft: st.fliesLeft, move: st.turn,
+    powerup: st.powerup || 'none', undos: st.undos, hints: st.hintsUsed, input: lastInput };
+}
 
 // ---------- boot ----------
 resize();

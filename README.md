@@ -56,8 +56,8 @@ then come back mirrored and spun around, so the pond never runs dry.
   flick your tongue with the right stick (or □ and a direction), and use
   gifts with ✕. ○ undoes, △ gives a hint, R1 retries, Options pauses and
   Create mutes.
-- Found a bug? Pause and pick "Report a bug", or press Ctrl+Shift+F (you'll
-  need a GitHub account).
+- Found a bug? Pause and pick "Report a bug", press Ctrl+Shift+F, or hold
+  Create on a controller for a second.
 - On a phone, the buttons sit below the pond, or beside it when you hold the
   phone sideways. You can install it from your browser's menu to play full
   screen, even offline.
